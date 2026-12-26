@@ -1,0 +1,138 @@
+# Production Infusette sur un serveur (VPS) : voir docs/DEPLOIEMENT.md
+#   docker compose -f docker-compose.prod.yml --env-file deploy/.env up -d --build
+name: infusette-prod
+
+x-restart: &restart
+  restart: unless-stopped
+
+services:
+  postgres:
+    <<: *restart
+    image: postgres:16-alpine
+    command: ["postgres", "-c", "max_connections=300", "-c", "shared_buffers=256MB"]
+    environment:
+      POSTGRES_USER: infusette
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD manquant}
+      POSTGRES_DB: infusette
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U infusette -d infusette"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    # Aucun port publié : la base n'est joignable que depuis les conteneurs.
+
+  redis:
+    <<: *restart
+    image: redis:7-alpine
+    command: ["redis-server", "--appendonly", "yes", "--maxmemory", "256mb", "--maxmemory-policy", "noeviction"]
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+
+  backend:
+    <<: *restart
+    build:
+      context: .
+      dockerfile: apps/backend/Dockerfile
+    image: infusette-backend:latest
+    env_file: apps/backend/.env.production
+    environment:
+      NODE_ENV: production
+      DATABASE_URL: postgres://infusette:${POSTGRES_PASSWORD}@postgres:5432/infusette
+      REDIS_URL: redis://redis:6379
+      MEDUSA_BACKEND_URL: ${API_URL:?API_URL manquant}
+      STORE_CORS: ${SHOP_URL:?SHOP_URL manquant}
+      ADMIN_CORS: ${API_URL}
+      AUTH_CORS: ${SHOP_URL},${API_URL}
+    volumes:
+      - uploads:/app/apps/backend/.medusa/server/static
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  storefront:
+    <<: *restart
+    build:
+      context: .
+      dockerfile: apps/storefront/Dockerfile
+      args:
+        NEXT_PUBLIC_MEDUSA_BACKEND_URL: ${API_URL}
+        NEXT_PUBLIC_BASE_URL: ${SHOP_URL}
+        NEXT_PUBLIC_IMAGE_URL: ${IMAGE_URL:-}
+        NEXT_PUBLIC_FACEBOOK_URL: ${FACEBOOK_URL:-}
+        NEXT_PUBLIC_INSTAGRAM_URL: ${INSTAGRAM_URL:-}
+    image: infusette-storefront:latest
+    environment:
+      # Appels serveur → backend par le réseau Docker interne
+      MEDUSA_BACKEND_URL: http://backend:9000
+      MEDUSA_PUBLISHABLE_KEY: ${MEDUSA_PUBLISHABLE_KEY:-}
+      # Coordonnées de la page Contact (vide = masqué)
+      STORE_PHONE: ${STORE_PHONE:-}
+      STORE_WHATSAPP: ${STORE_WHATSAPP:-}
+      STORE_EMAIL: ${STORE_EMAIL:-}
+      STORE_ADDRESS: ${STORE_ADDRESS:-}
+    depends_on:
+      backend:
+        condition: service_healthy
+
+  caddy:
+    <<: *restart
+    image: caddy:2-alpine
+    ports:
+      - "${HTTP_PORT:-80}:${HTTP_PORT:-80}"
+      - "${HTTPS_PORT:-443}:443"
+      - "${HTTPS_PORT:-443}:443/udp"
+    environment:
+      SHOP_DOMAIN: ${SHOP_DOMAIN:?SHOP_DOMAIN manquant}
+      SHOP_WWW_DOMAIN: ${SHOP_WWW_DOMAIN:-www.invalid}
+      SHOP_URL: ${SHOP_URL}
+      API_DOMAIN: ${API_DOMAIN:?API_DOMAIN manquant}
+      ACME_EMAIL: ${ACME_EMAIL:?ACME_EMAIL manquant (email pour les certificats HTTPS)}
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    networks:
+      default:
+        # Le storefront (optimisation des images) joint l'API par son nom public via Caddy.
+        aliases:
+          - ${API_HOST:-api.invalid}
+    depends_on:
+      - storefront
+      - backend
+
+  # Sauvegarde quotidienne : base (pg_dump) + images envoyées, conservées N jours.
+  backup:
+    <<: *restart
+    image: postgres:16-alpine
+    environment:
+      PGHOST: postgres
+      PGUSER: infusette
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+      PGDATABASE: infusette
+      BACKUP_RETENTION_DAYS: ${BACKUP_RETENTION_DAYS:-14}
+      BACKUP_HOUR: ${BACKUP_HOUR:-3}
+      TZ: Africa/Tunis
+    volumes:
+      - ./deploy/backup.sh:/backup.sh:ro
+      - ${BACKUP_DIR:-./deploy/backups}:/backups
+      - uploads:/uploads:ro
+    entrypoint: ["sh", "/backup.sh"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+volumes:
+  postgres_data:
+  redis_data:
+  uploads:
+  caddy_data:
+  caddy_config:

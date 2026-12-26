@@ -1,0 +1,39 @@
+# Reverse proxy + certificats HTTPS automatiques (Let's Encrypt).
+# SHOP_DOMAIN / API_DOMAIN viennent de deploy/.env (ex. infusette.tn, api.infusette.tn).
+{
+	email {$ACME_EMAIL}
+}
+
+(common) {
+	encode zstd gzip
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		-Server
+	}
+	log {
+		output stdout
+		format console
+	}
+}
+
+# Boutique
+{$SHOP_DOMAIN} {
+	import common
+	reverse_proxy storefront:8000
+}
+
+# www.domaine → domaine
+{$SHOP_WWW_DOMAIN} {
+	redir {$SHOP_URL}{uri} permanent
+}
+
+# API Medusa + dashboard (/app) + images (/static)
+{$API_DOMAIN} {
+	import common
+	request_body {
+		max_size 20MB
+	}
+	@static path /static/*
+	header @static Cache-Control "public, max-age=604800"
+	reverse_proxy backend:9000
+}

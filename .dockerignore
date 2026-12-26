@@ -1,0 +1,13 @@
+# Contexte de build Docker : ne jamais envoyer secrets, dépendances ni builds locaux
+**/node_modules
+**/.next
+**/.turbo
+**/.medusa
+**/.env
+**/.env.*
+!**/.env.production.example
+**/.emails
+.git
+ADMIN-LOCAL.txt
+deploy/backups
+docs
