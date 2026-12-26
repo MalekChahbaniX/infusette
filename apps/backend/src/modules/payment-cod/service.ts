@@ -41,7 +41,6 @@ import type {
 class CashOnDeliveryProviderService extends AbstractPaymentProvider {
   static identifier = "cod";
 
-  // eslint-disable-next-line @typescript-eslint/no-useless-constructor
   constructor(cradle: Record<string, unknown>, config?: Record<string, unknown>) {
     super(cradle, config);
   }
