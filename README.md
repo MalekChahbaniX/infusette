@@ -149,6 +149,10 @@ dans le dashboard.
   (storefront, lues au démarrage ; vide = ligne masquée).
 - Pages 404, collections et catégories traduites ; en arabe, les titres produits du panier et des commandes sont traduits.
 
+## Test en ligne sur Render
+
+Environnement de test gratuit décrit par `render.yaml` : guide dans [docs/RENDER.md](docs/RENDER.md).
+
 ## Mise en production (phase 7)
 
 Tout est décrit dans [docs/DEPLOIEMENT.md](docs/DEPLOIEMENT.md) : préparation du serveur, DNS,

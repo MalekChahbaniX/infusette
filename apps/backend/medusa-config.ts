@@ -102,10 +102,14 @@ module.exports = defineConfig({
     databaseUrl: process.env.DATABASE_URL,
     // Postgres du même serveur (réseau Docker interne) : pas de TLS. Mettre
     // DATABASE_SSL=true pour une base gérée à distance (ex. AWS RDS).
-    databaseDriverOptions:
-      process.env.DATABASE_SSL === 'true'
-        ? { connection: { ssl: { rejectUnauthorized: false } } }
-        : { connection: { ssl: false } },
+    // DATABASE_CONNECT_TIMEOUT_MS : délai de connexion (5 s par défaut), à allonger
+    // sur un très petit serveur dont le processeur est saturé au démarrage.
+    databaseDriverOptions: {
+      connection: {
+        ssl: process.env.DATABASE_SSL === 'true' ? { rejectUnauthorized: false } : false,
+      },
+      connectionTimeoutMillis: Number(process.env.DATABASE_CONNECT_TIMEOUT_MS) || 5000,
+    },
     redisUrl: REDIS_URL,
     http: {
       storeCors: process.env.STORE_CORS!,

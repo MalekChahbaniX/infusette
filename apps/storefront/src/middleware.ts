@@ -98,6 +98,22 @@ async function getCountryCode(
   return countryCode
 }
 
+/** Page d'attente (503) quand le backend ne répond pas : elle se recharge toute seule. */
+function backendUnavailable(request: NextRequest) {
+  const isArabic = request.cookies.get("_medusa_locale")?.value.startsWith("ar")
+  const [title, text] = isArabic
+    ? ["نعود بعد لحظات", "المتجر قيد التشغيل. ستُحدَّث الصفحة تلقائيًا."]
+    : ["Nous revenons dans un instant", "La boutique démarre. La page se recharge toute seule."]
+
+  return new NextResponse(
+    `<!doctype html><html lang="${isArabic ? "ar" : "fr"}" dir="${isArabic ? "rtl" : "ltr"}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><meta http-equiv="refresh" content="15"><title>Infusette</title></head><body style="font-family:sans-serif;text-align:center;padding:20vh 1rem;background:#fffbea;color:#0b4f5c"><h1>${title}</h1><p>${text}</p></body></html>`,
+    {
+      status: 503,
+      headers: { "content-type": "text/html; charset=utf-8", "retry-after": "15", "cache-control": "no-store" },
+    }
+  )
+}
+
 /**
  * Middleware to handle region selection and onboarding status.
  */
@@ -110,7 +126,13 @@ export async function middleware(request: NextRequest) {
   const cacheIdCookie = request.cookies.get("_medusa_cache_id")
   const cacheId = cacheIdCookie?.value || crypto.randomUUID()
 
-  const regionMap = await getRegionMap(cacheId)
+  let regionMap: Map<string, HttpTypes.StoreRegion>
+  try {
+    regionMap = await getRegionMap(cacheId)
+  } catch (error) {
+    console.error("Backend injoignable :", error instanceof Error ? error.message : error)
+    return backendUnavailable(request)
+  }
   const countryCode = await getCountryCode(request, regionMap)
 
   // if the country code is available, use it, otherwise use the default region

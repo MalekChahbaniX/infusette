@@ -94,7 +94,11 @@ const nextConfig = {
   },
   images: {
     // Optimised images (WebP/AVIF, resized): product mockups are several MB
-    formats: ["image/avif", "image/webp"],
+    // (webp seul sur un petit serveur : AVIF demande beaucoup de CPU)
+    formats:
+      process.env.NEXT_PUBLIC_IMAGE_FORMATS === "webp"
+        ? ["image/webp"]
+        : ["image/avif", "image/webp"],
     // Adresses privées autorisées : en dev (localhost) et en production, où le
     // domaine de l'API est résolu vers Caddy sur le réseau Docker interne.
     // Le risque SSRF reste limité car seuls les hôtes ci-dessous sont acceptés.

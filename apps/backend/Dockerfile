@@ -28,6 +28,7 @@ RUN npm ci --omit=dev --workspace @infusette/backend && npm cache clean --force
 COPY --from=build /app/apps/backend/.medusa/server /app/apps/backend/.medusa/server
 # Images des produits de départ ; les envois du dashboard vont dans le volume monté ici
 COPY apps/backend/static /app/apps/backend/.medusa/server/static
+COPY apps/backend/render /app/apps/backend/render
 COPY apps/backend/docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
 RUN chmod +x /usr/local/bin/docker-entrypoint.sh \
   && chown -R node:node /app/apps/backend/.medusa/server
